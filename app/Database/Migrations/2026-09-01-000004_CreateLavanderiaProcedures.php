@@ -81,7 +81,7 @@ class Migration_2026_09_01_000004_CreateLavanderiaProcedures extends Migration
                     MIN(monto)          AS montoMinimo,
                     MAX(monto)          AS montoMaximo
                 FROM `Pago`
-                WHERE DATE(fechaPago) = p_fecha
+                WHERE fechaPago >= p_fecha AND fechaPago < p_fecha + INTERVAL 1 DAY
                 GROUP BY metodo WITH ROLLUP;
             END
         ");

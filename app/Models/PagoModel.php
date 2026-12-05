@@ -107,6 +107,51 @@ class PagoModel extends Model
     // ---------------------------------------------------------------
 
     /**
+     * Registra un pago dentro de una transacción.
+     *
+     * Bloquea la fila del Pedido (SELECT ... FOR UPDATE) antes de consultar
+     * el saldo, para que dos cobros simultáneos del mismo pedido se
+     * atiendan uno después del otro y no se produzca un sobrepago.
+     */
+    public function registrarPago(
+        int $idPedido,
+        float $monto,
+        string $metodo,
+        ?string $fechaPago = null
+    ): array {
+        $this->db->transException(true)->resetTransStatus();
+        $this->db->transBegin();
+
+        try {
+            $this->db->query(
+                'SELECT idPedido FROM Pedido WHERE idPedido = ? FOR UPDATE',
+                [$idPedido]
+            );
+
+            $resultado = $this->registrarPagoValidado(
+                $idPedido,
+                $monto,
+                $metodo,
+                $fechaPago
+            );
+
+            if ($resultado['success']) {
+                $this->db->transCommit();
+            } else {
+                $this->db->transRollback();
+            }
+
+            return $resultado;
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+
+            throw $e;
+        } finally {
+            $this->db->transException(false);
+        }
+    }
+
+    /**
      * Registra un pago presencial.
      *
      * Valida previamente:
@@ -132,7 +177,7 @@ class PagoModel extends Model
      *     codigo_error: string|null
      * }
      */
-    public function registrarPago(
+    private function registrarPagoValidado(
         int $idPedido,
         float $monto,
         string $metodo,
